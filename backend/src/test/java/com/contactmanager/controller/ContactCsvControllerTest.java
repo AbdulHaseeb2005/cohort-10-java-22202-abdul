@@ -89,6 +89,23 @@ class ContactCsvControllerTest {
     }
 
     @Test
+    void midExportFailureReturnsJsonErrorWithoutPartialCsv() throws Exception {
+        doAnswer(invocation -> {
+            OutputStream output = invocation.getArgument(1);
+            output.write("firstName,lastName\r\nJane,Doe\r\n".getBytes(StandardCharsets.UTF_8));
+            throw new IllegalStateException("database unavailable");
+        }).when(contactCsvService).exportContacts(eq(5L), any(OutputStream.class));
+
+        mockMvc.perform(get("/api/contacts/export").principal(principal()))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.message").value("An unexpected error occurred"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(
+                        org.hamcrest.Matchers.containsString("Jane,Doe"))));
+    }
+
+    @Test
     void importReturnsSuccessAndFailureCounts() throws Exception {
         when(contactCsvService.importContacts(any(), eq(5L)))
                 .thenReturn(new CsvImportResult(2, 1, List.of("Row 3: email must be a valid address")));

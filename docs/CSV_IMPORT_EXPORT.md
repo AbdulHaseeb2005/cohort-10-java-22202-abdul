@@ -39,9 +39,12 @@ authentication returns `401 Unauthorized`.
 
 Export includes every contact the user owns and has no row or size cap, while
 import accepts at most 1,000 rows and 1 MB. A large export may therefore need
-to be split into smaller CSV files before it can be imported. Export streams
-contacts page by page as the CSV is written, so memory use stays bounded
-regardless of how many contacts the user owns.
+to be split into smaller CSV files before it can be imported. Export generates
+the CSV page by page into a temporary file and streams it only once generation
+succeeds, so memory use stays bounded and a mid-export failure still returns a
+structured JSON error instead of a partial download. Pages are traversed by an
+immutable contact-ID cursor, so concurrent renames cannot cause contacts to be
+skipped or duplicated.
 
 ## Import response
 

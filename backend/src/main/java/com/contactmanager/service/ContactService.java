@@ -148,10 +148,11 @@ public class ContactService {
     }
 
     @Transactional(readOnly = true)
-    public ContactPageResponse getContactsPage(Long userId, int page, int size) {
-        validatePagination(page, size);
-        Page<Contact> contacts = contactRepository.findByUserId(userId, PageRequest.of(page, size, CONTACT_SORT));
-        return toPageResponse(contacts);
+    public List<ContactResponse> getContactsAfterId(Long userId, Long afterId, int size) {
+        validatePagination(0, size);
+        List<Contact> contacts = contactRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(
+                userId, afterId, PageRequest.of(0, size));
+        return contacts.stream().map(this::toResponse).toList();
     }
 
     @Transactional(readOnly = true)

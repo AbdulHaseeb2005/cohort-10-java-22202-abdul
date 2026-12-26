@@ -33,7 +33,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -47,6 +46,9 @@ class ContactServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private Page<Contact> page;
 
     @InjectMocks
     private ContactService contactService;
@@ -326,17 +328,15 @@ class ContactServiceTest {
     }
 
     @Test
-    void returnsPageForStreamedExport() {
-        PageRequest pageable = PageRequest.of(0, 100,
-                Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"), Sort.Order.asc("id")));
-        when(contactRepository.findByUserId(5L, pageable))
-                .thenReturn(new PageImpl<>(List.of(contactWithId(10L, "Jane")), pageable, 1));
+    void returnsContactsAfterIdForStreamedExport() {
+        when(contactRepository.findByUserIdAndIdGreaterThanOrderByIdAsc(5L, 10L, PageRequest.of(0, 100)))
+                .thenReturn(List.of(contactWithId(11L, "Jane")));
 
-        ContactPageResponse response = contactService.getContactsPage(5L, 0, 100);
+        List<ContactResponse> response = contactService.getContactsAfterId(5L, 10L, 100);
 
-        assertThat(response.content()).hasSize(1);
-        assertThat(response.content().get(0).firstName()).isEqualTo("Jane");
-        assertThat(response.last()).isTrue();
+        assertThat(response).hasSize(1);
+        assertThat(response.get(0).id()).isEqualTo(11L);
+        assertThat(response.get(0).firstName()).isEqualTo("Jane");
     }
 
     @Test
@@ -420,8 +420,6 @@ class ContactServiceTest {
 
     @Test
     void reportsLastPageWithoutOverflowAtMaximumPageNumber() {
-        @SuppressWarnings("unchecked")
-        Page<Contact> page = mock(Page.class);
         when(page.getContent()).thenReturn(List.of());
         when(page.getNumber()).thenReturn(Integer.MAX_VALUE);
         when(page.getSize()).thenReturn(1);

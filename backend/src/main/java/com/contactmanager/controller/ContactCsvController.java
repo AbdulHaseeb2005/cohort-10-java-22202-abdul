@@ -18,7 +18,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.Principal;
 
 @RestController
@@ -40,13 +43,22 @@ public class ContactCsvController {
         Long userId = currentUserId(principal);
         log.info("Processing contact export request for userId={}", userId);
 
-        response.setContentType(CSV_MEDIA_TYPE.toString());
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
-                ContentDisposition.attachment()
-                        .filename("contacts.csv", StandardCharsets.UTF_8)
-                        .build()
-                        .toString());
-        contactCsvService.exportContacts(userId, response.getOutputStream());
+        Path csvFile = Files.createTempFile("contacts-export-", ".csv");
+        try {
+            try (OutputStream fileOutput = Files.newOutputStream(csvFile)) {
+                contactCsvService.exportContacts(userId, fileOutput);
+            }
+            response.setContentType(CSV_MEDIA_TYPE.toString());
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                    ContentDisposition.attachment()
+                            .filename("contacts.csv", StandardCharsets.UTF_8)
+                            .build()
+                            .toString());
+            response.setContentLengthLong(Files.size(csvFile));
+            Files.copy(csvFile, response.getOutputStream());
+        } finally {
+            Files.deleteIfExists(csvFile);
+        }
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

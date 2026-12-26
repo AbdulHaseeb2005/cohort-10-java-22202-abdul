@@ -1,7 +1,6 @@
 package com.contactmanager.service;
 
 import com.contactmanager.dto.ContactEmailDTO;
-import com.contactmanager.dto.ContactPageResponse;
 import com.contactmanager.dto.ContactPhoneDTO;
 import com.contactmanager.dto.ContactRequest;
 import com.contactmanager.dto.ContactResponse;
@@ -58,19 +57,17 @@ public class ContactCsvService {
         CsvUtils.writeRow(writer, HEADER);
 
         long exported = 0;
-        int page = 0;
-        boolean last;
+        long lastId = 0L;
+        List<ContactResponse> contacts;
         do {
-            ContactPageResponse pageResponse =
-                    contactService.getContactsPage(userId, page, EXPORT_PAGE_SIZE);
-            for (ContactResponse contact : pageResponse.content()) {
+            contacts = contactService.getContactsAfterId(userId, lastId, EXPORT_PAGE_SIZE);
+            for (ContactResponse contact : contacts) {
                 CsvUtils.writeRow(writer, toRow(contact));
+                lastId = contact.id();
                 exported++;
             }
             writer.flush();
-            last = pageResponse.last();
-            page++;
-        } while (!last);
+        } while (contacts.size() == EXPORT_PAGE_SIZE);
 
         log.info("Exported {} contacts for userId={}", exported, userId);
     }

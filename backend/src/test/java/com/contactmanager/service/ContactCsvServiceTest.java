@@ -1,7 +1,6 @@
 package com.contactmanager.service;
 
 import com.contactmanager.dto.ContactEmailDTO;
-import com.contactmanager.dto.ContactPageResponse;
 import com.contactmanager.dto.ContactPhoneDTO;
 import com.contactmanager.dto.ContactRequest;
 import com.contactmanager.dto.ContactResponse;
@@ -26,6 +25,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -82,22 +82,22 @@ class ContactCsvServiceTest {
         return output.toString(StandardCharsets.UTF_8);
     }
 
-    private static ContactPageResponse page(List<ContactResponse> contacts, int page, boolean last) {
-        return new ContactPageResponse(contacts, page, ContactCsvService.EXPORT_PAGE_SIZE,
-                contacts.size(), 1, page == 0, last);
+    private static ContactResponse contact(long id, String firstName) {
+        return new ContactResponse(id, firstName, "Doe", null,
+                List.of(), List.of(), Instant.parse("2026-01-01T00:00:00Z"));
     }
 
     @Test
     void exportsContactsAsCsv() throws IOException {
-        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
-                .thenReturn(page(List.of(sampleContact()), 0, true));
+        when(contactService.getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(List.of(sampleContact()));
 
         String csv = exportToString(5L);
 
         assertThat(csv).startsWith("firstName,lastName,title,emails,phones\r\n");
         assertThat(csv).contains(
                 "Jane,Doe,Manager,work:jane@work.com;home:jane@home.com,mobile:9876543210");
-        verify(contactService).getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE);
+        verify(contactService).getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE);
     }
 
     @Test
@@ -105,8 +105,8 @@ class ContactCsvServiceTest {
         ContactResponse contact = new ContactResponse(
                 11L, "=SUM(A1)", "Doe", "Manager, Senior",
                 List.of(), List.of(), Instant.parse("2026-01-01T00:00:00Z"));
-        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
-                .thenReturn(page(List.of(contact), 0, true));
+        when(contactService.getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(List.of(contact));
 
         String csv = exportToString(5L);
 
@@ -115,22 +115,26 @@ class ContactCsvServiceTest {
     }
 
     @Test
-    void exportsContactsAcrossPages() throws IOException {
-        ContactResponse second = new ContactResponse(
-                13L, "John", "Smith", null,
-                List.of(), List.of(), Instant.parse("2026-01-01T00:00:00Z"));
-        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
-                .thenReturn(page(List.of(sampleContact()), 0, false));
-        when(contactService.getContactsPage(5L, 1, ContactCsvService.EXPORT_PAGE_SIZE))
-                .thenReturn(page(List.of(second), 1, true));
+    void exportsContactsAcrossPagesUsingIdCursor() throws IOException {
+        List<ContactResponse> firstPage = IntStream
+                .rangeClosed(1, ContactCsvService.EXPORT_PAGE_SIZE)
+                .mapToObj(i -> contact(i, "First" + i))
+                .toList();
+        when(contactService.getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(firstPage);
+        when(contactService.getContactsAfterId(5L, (long) ContactCsvService.EXPORT_PAGE_SIZE,
+                ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(List.of(contact(ContactCsvService.EXPORT_PAGE_SIZE + 1L, "Last")));
 
         String csv = exportToString(5L);
 
         assertThat(csv).startsWith("firstName,lastName,title,emails,phones\r\n");
-        assertThat(csv).contains("Jane,Doe");
-        assertThat(csv).contains("John,Smith");
-        verify(contactService).getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE);
-        verify(contactService).getContactsPage(5L, 1, ContactCsvService.EXPORT_PAGE_SIZE);
+        assertThat(csv).contains("First1,Doe");
+        assertThat(csv).contains("First100,Doe");
+        assertThat(csv).contains("Last,Doe");
+        verify(contactService).getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE);
+        verify(contactService).getContactsAfterId(5L, (long) ContactCsvService.EXPORT_PAGE_SIZE,
+                ContactCsvService.EXPORT_PAGE_SIZE);
     }
 
     @Test
@@ -224,8 +228,8 @@ class ContactCsvServiceTest {
                 12L, "'=Alice", "Doe", "'Manager",
                 List.of(new ContactEmailDTO("'=work", "alice@work.com")),
                 List.of(), Instant.parse("2026-01-01T00:00:00Z"));
-        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
-                .thenReturn(page(List.of(contact), 0, true));
+        when(contactService.getContactsAfterId(5L, 0L, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(List.of(contact));
 
         String csv = exportToString(5L);
         assertThat(csv).contains("''=Alice");

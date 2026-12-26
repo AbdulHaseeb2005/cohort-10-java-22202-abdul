@@ -38,6 +38,8 @@ public interface ContactRepository extends JpaRepository<Contact, Long> {
 
     Page<Contact> findByUserId(Long userId, Pageable pageable);
 
+    List<Contact> findByUserIdAndIdGreaterThanOrderByIdAsc(Long userId, Long id, Pageable pageable);
+
     @Query("""
             select c from Contact c
             where c.user.id = :userId
