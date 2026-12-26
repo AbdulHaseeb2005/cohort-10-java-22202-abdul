@@ -1,6 +1,7 @@
 package com.contactmanager.service;
 
 import com.contactmanager.dto.ContactEmailDTO;
+import com.contactmanager.dto.ContactPageResponse;
 import com.contactmanager.dto.ContactPhoneDTO;
 import com.contactmanager.dto.ContactRequest;
 import com.contactmanager.dto.ContactResponse;
@@ -20,6 +21,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.mock.web.MockMultipartFile;
 
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
@@ -73,29 +76,61 @@ class ContactCsvServiceTest {
                 content.getBytes(StandardCharsets.UTF_8));
     }
 
-    @Test
-    void exportsContactsAsCsv() {
-        when(contactService.getContacts(5L)).thenReturn(List.of(sampleContact()));
+    private String exportToString(Long userId) throws IOException {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        csvService.exportContacts(userId, output);
+        return output.toString(StandardCharsets.UTF_8);
+    }
 
-        String csv = new String(csvService.exportContacts(5L), StandardCharsets.UTF_8);
+    private static ContactPageResponse page(List<ContactResponse> contacts, int page, boolean last) {
+        return new ContactPageResponse(contacts, page, ContactCsvService.EXPORT_PAGE_SIZE,
+                contacts.size(), 1, page == 0, last);
+    }
+
+    @Test
+    void exportsContactsAsCsv() throws IOException {
+        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(page(List.of(sampleContact()), 0, true));
+
+        String csv = exportToString(5L);
 
         assertThat(csv).startsWith("firstName,lastName,title,emails,phones\r\n");
         assertThat(csv).contains(
                 "Jane,Doe,Manager,work:jane@work.com;home:jane@home.com,mobile:9876543210");
-        verify(contactService).getContacts(5L);
+        verify(contactService).getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE);
     }
 
     @Test
-    void exportEscapesFormulaCellsAndCommas() {
+    void exportEscapesFormulaCellsAndCommas() throws IOException {
         ContactResponse contact = new ContactResponse(
                 11L, "=SUM(A1)", "Doe", "Manager, Senior",
                 List.of(), List.of(), Instant.parse("2026-01-01T00:00:00Z"));
-        when(contactService.getContacts(5L)).thenReturn(List.of(contact));
+        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(page(List.of(contact), 0, true));
 
-        String csv = new String(csvService.exportContacts(5L), StandardCharsets.UTF_8);
+        String csv = exportToString(5L);
 
         assertThat(csv).contains("'=SUM(A1)");
         assertThat(csv).contains("\"Manager, Senior\"");
+    }
+
+    @Test
+    void exportsContactsAcrossPages() throws IOException {
+        ContactResponse second = new ContactResponse(
+                13L, "John", "Smith", null,
+                List.of(), List.of(), Instant.parse("2026-01-01T00:00:00Z"));
+        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(page(List.of(sampleContact()), 0, false));
+        when(contactService.getContactsPage(5L, 1, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(page(List.of(second), 1, true));
+
+        String csv = exportToString(5L);
+
+        assertThat(csv).startsWith("firstName,lastName,title,emails,phones\r\n");
+        assertThat(csv).contains("Jane,Doe");
+        assertThat(csv).contains("John,Smith");
+        verify(contactService).getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE);
+        verify(contactService).getContactsPage(5L, 1, ContactCsvService.EXPORT_PAGE_SIZE);
     }
 
     @Test
@@ -184,14 +219,15 @@ class ContactCsvServiceTest {
     }
 
     @Test
-    void preservesLiteralLeadingApostrophesOnExportAndImportRoundTrip() {
+    void preservesLiteralLeadingApostrophesOnExportAndImportRoundTrip() throws IOException {
         ContactResponse contact = new ContactResponse(
                 12L, "'=Alice", "Doe", "'Manager",
                 List.of(new ContactEmailDTO("'=work", "alice@work.com")),
                 List.of(), Instant.parse("2026-01-01T00:00:00Z"));
-        when(contactService.getContacts(5L)).thenReturn(List.of(contact));
+        when(contactService.getContactsPage(5L, 0, ContactCsvService.EXPORT_PAGE_SIZE))
+                .thenReturn(page(List.of(contact), 0, true));
 
-        String csv = new String(csvService.exportContacts(5L), StandardCharsets.UTF_8);
+        String csv = exportToString(5L);
         assertThat(csv).contains("''=Alice");
         assertThat(csv).contains("''Manager");
         assertThat(csv).contains("''=work:alice@work.com");

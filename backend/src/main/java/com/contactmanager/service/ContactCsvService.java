@@ -1,6 +1,7 @@
 package com.contactmanager.service;
 
 import com.contactmanager.dto.ContactEmailDTO;
+import com.contactmanager.dto.ContactPageResponse;
 import com.contactmanager.dto.ContactPhoneDTO;
 import com.contactmanager.dto.ContactRequest;
 import com.contactmanager.dto.ContactResponse;
@@ -15,7 +16,11 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.BufferedWriter;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -30,6 +35,7 @@ public class ContactCsvService {
 
     static final long MAX_FILE_SIZE_BYTES = 1_048_576L;
     static final int MAX_ROWS = 1000;
+    static final int EXPORT_PAGE_SIZE = 100;
     private static final int MAX_ERRORS = 20;
     private static final List<String> HEADER =
             List.of("firstName", "lastName", "title", "emails", "phones");
@@ -47,20 +53,35 @@ public class ContactCsvService {
         this.validator = validator;
     }
 
-    public byte[] exportContacts(Long userId) {
-        List<ContactResponse> contacts = contactService.getContacts(userId);
-        List<List<String>> rows = new ArrayList<>();
-        rows.add(HEADER);
-        for (ContactResponse contact : contacts) {
-            rows.add(List.of(
-                    CsvUtils.sanitizeFormula(contact.firstName()),
-                    CsvUtils.sanitizeFormula(contact.lastName()),
-                    CsvUtils.sanitizeFormula(contact.title() == null ? "" : contact.title()),
-                    CsvUtils.sanitizeFormula(CsvUtils.encodeEntries(emailEntries(contact.emails()))),
-                    CsvUtils.sanitizeFormula(CsvUtils.encodeEntries(phoneEntries(contact.phones())))));
-        }
-        log.info("Exported {} contacts for userId={}", contacts.size(), userId);
-        return CsvUtils.write(rows).getBytes(StandardCharsets.UTF_8);
+    public void exportContacts(Long userId, OutputStream output) throws IOException {
+        Writer writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
+        CsvUtils.writeRow(writer, HEADER);
+
+        long exported = 0;
+        int page = 0;
+        boolean last;
+        do {
+            ContactPageResponse pageResponse =
+                    contactService.getContactsPage(userId, page, EXPORT_PAGE_SIZE);
+            for (ContactResponse contact : pageResponse.content()) {
+                CsvUtils.writeRow(writer, toRow(contact));
+                exported++;
+            }
+            writer.flush();
+            last = pageResponse.last();
+            page++;
+        } while (!last);
+
+        log.info("Exported {} contacts for userId={}", exported, userId);
+    }
+
+    private static List<String> toRow(ContactResponse contact) {
+        return List.of(
+                CsvUtils.sanitizeFormula(contact.firstName()),
+                CsvUtils.sanitizeFormula(contact.lastName()),
+                CsvUtils.sanitizeFormula(contact.title() == null ? "" : contact.title()),
+                CsvUtils.sanitizeFormula(CsvUtils.encodeEntries(emailEntries(contact.emails()))),
+                CsvUtils.sanitizeFormula(CsvUtils.encodeEntries(phoneEntries(contact.phones()))));
     }
 
     public CsvImportResult importContacts(MultipartFile file, Long userId) {

@@ -10,15 +10,19 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -51,8 +55,11 @@ class ContactCsvControllerTest {
 
     @Test
     void exportReturnsCsvAttachment() throws Exception {
-        when(contactCsvService.exportContacts(5L))
-                .thenReturn("firstName,lastName\r\nJane,Doe\r\n".getBytes(StandardCharsets.UTF_8));
+        doAnswer(invocation -> {
+            OutputStream output = invocation.getArgument(1);
+            output.write("firstName,lastName\r\nJane,Doe\r\n".getBytes(StandardCharsets.UTF_8));
+            return null;
+        }).when(contactCsvService).exportContacts(eq(5L), any(OutputStream.class));
 
         mockMvc.perform(get("/api/contacts/export").principal(principal()))
                 .andExpect(status().isOk())
@@ -61,7 +68,24 @@ class ContactCsvControllerTest {
                         org.hamcrest.Matchers.containsString("attachment")))
                 .andExpect(content().string("firstName,lastName\r\nJane,Doe\r\n"));
 
-        verify(contactCsvService).exportContacts(5L);
+        verify(contactCsvService).exportContacts(eq(5L), any(OutputStream.class));
+    }
+
+    @Test
+    void failedExportWithCsvAcceptReturnsJsonError() throws Exception {
+        doThrow(new InvalidRequestException("Export failed"))
+                .when(contactCsvService).exportContacts(eq(5L), any(OutputStream.class));
+
+        mockMvc.perform(get("/api/contacts/export")
+                        .accept("text/csv")
+                        .principal(principal()))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("Export failed"))
+                .andExpect(jsonPath("$.path").value("/api/contacts/export"));
+
+        verify(contactCsvService).exportContacts(eq(5L), any(OutputStream.class));
     }
 
     @Test

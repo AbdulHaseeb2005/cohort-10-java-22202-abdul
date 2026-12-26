@@ -1,5 +1,6 @@
 package com.contactmanager.util;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -89,6 +90,16 @@ public final class CsvUtils {
             rows.add(row);
         }
         return rows;
+    }
+
+    public static void writeRow(Appendable output, List<String> row) throws IOException {
+        for (int i = 0; i < row.size(); i++) {
+            if (i > 0) {
+                output.append(',');
+            }
+            output.append(escape(row.get(i)));
+        }
+        output.append("\r\n");
     }
 
     public static String write(List<List<String>> rows) {

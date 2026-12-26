@@ -4,6 +4,7 @@ import com.contactmanager.dto.CsvImportResult;
 import com.contactmanager.service.ContactCsvService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -16,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 
@@ -34,19 +36,17 @@ public class ContactCsvController {
     }
 
     @GetMapping(value = "/export", produces = "text/csv")
-    public ResponseEntity<byte[]> export(Principal principal) {
+    public void export(Principal principal, HttpServletResponse response) throws IOException {
         Long userId = currentUserId(principal);
         log.info("Processing contact export request for userId={}", userId);
 
-        byte[] csv = contactCsvService.exportContacts(userId);
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment()
-                                .filename("contacts.csv", StandardCharsets.UTF_8)
-                                .build()
-                                .toString())
-                .contentType(CSV_MEDIA_TYPE)
-                .body(csv);
+        response.setContentType(CSV_MEDIA_TYPE.toString());
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment()
+                        .filename("contacts.csv", StandardCharsets.UTF_8)
+                        .build()
+                        .toString());
+        contactCsvService.exportContacts(userId, response.getOutputStream());
     }
 
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

@@ -32,6 +32,8 @@ public class ContactService {
     private static final int EMAIL_MAX_LENGTH = 255;
     private static final int SEARCH_MAX_LENGTH = 100;
     private static final int MAX_PAGE_SIZE = 100;
+    private static final Sort CONTACT_SORT =
+            Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"), Sort.Order.asc("id"));
 
     private final ContactRepository contactRepository;
     private final UserRepository userRepository;
@@ -135,14 +137,20 @@ public class ContactService {
 
         Page<Contact> contacts;
         if (query == null) {
-            contacts = contactRepository.findByUserId(userId,
-                    PageRequest.of(page, size, Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"), Sort.Order.asc("id"))));
+            contacts = contactRepository.findByUserId(userId, PageRequest.of(page, size, CONTACT_SORT));
         } else {
             contacts = contactRepository.searchPageByUserId(userId, query, PageRequest.of(page, size));
         }
 
         log.info("Retrieved {} contacts for userId={} page={} size={}",
                 contacts.getNumberOfElements(), userId, page, size);
+        return toPageResponse(contacts);
+    }
+
+    @Transactional(readOnly = true)
+    public ContactPageResponse getContactsPage(Long userId, int page, int size) {
+        validatePagination(page, size);
+        Page<Contact> contacts = contactRepository.findByUserId(userId, PageRequest.of(page, size, CONTACT_SORT));
         return toPageResponse(contacts);
     }
 

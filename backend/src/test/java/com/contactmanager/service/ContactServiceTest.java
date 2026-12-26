@@ -326,6 +326,20 @@ class ContactServiceTest {
     }
 
     @Test
+    void returnsPageForStreamedExport() {
+        PageRequest pageable = PageRequest.of(0, 100,
+                Sort.by(Sort.Order.asc("lastName"), Sort.Order.asc("firstName"), Sort.Order.asc("id")));
+        when(contactRepository.findByUserId(5L, pageable))
+                .thenReturn(new PageImpl<>(List.of(contactWithId(10L, "Jane")), pageable, 1));
+
+        ContactPageResponse response = contactService.getContactsPage(5L, 0, 100);
+
+        assertThat(response.content()).hasSize(1);
+        assertThat(response.content().get(0).firstName()).isEqualTo("Jane");
+        assertThat(response.last()).isTrue();
+    }
+
+    @Test
     void retrievesExistingContactWithEmailsAndPhones() {
         when(contactRepository.findByIdAndUserId(10L, 5L)).thenReturn(Optional.of(contactWithId(10L, "Jane")));
 

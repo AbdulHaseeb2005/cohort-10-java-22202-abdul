@@ -7,6 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
@@ -116,6 +117,7 @@ public class GlobalExceptionHandler {
             HttpStatus status = HttpStatus.valueOf(statusCode.value());
             return ResponseEntity.status(status)
                     .headers(errorResponse.getHeaders())
+                    .contentType(MediaType.APPLICATION_JSON)
                     .body(new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(),
                             message, request.getRequestURI()));
         }
@@ -126,6 +128,7 @@ public class GlobalExceptionHandler {
 
     private ResponseEntity<ErrorResponse> build(HttpStatus status, String message, HttpServletRequest request) {
         return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
                 .body(new ErrorResponse(Instant.now(), status.value(), status.getReasonPhrase(),
                         message, request.getRequestURI()));
     }
